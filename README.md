@@ -125,6 +125,58 @@ needed.
   restricted for the web UI's sake.
 - Glances running as an unprivileged user cannot read other users' per-process
   I/O counters; consider `disable_stats=io_counters` under `[processlist]`.
+- Glances listens on IPv4 only unless bound otherwise (`0.0.0.0` by default,
+  often `--bind 127.0.0.1`). Use an IPv4 address in the API URL, as the default
+  `http://127.0.0.1:61208` does: a name such as `localhost` resolves to
+  `::1` first, and the widget's Qt HTTP client can keep retrying that refused
+  IPv6 address instead of falling back to IPv4.
+
+### Apple Silicon (MacBook Air M1, Asahi Linux)
+
+Tested on a MacBook Air (M1, 2020) running Fedora Linux 45 KDE Plasma Desktop
+Edition on an Asahi kernel, with Plasma 6.8 and Glances 4.5.9, watching the
+same machine through a user service:
+
+```ini
+# ~/.config/systemd/user/glances-web.service
+[Unit]
+Description=Glances REST API for the Glances Monitor widget
+After=network.target
+
+[Service]
+ExecStart=/usr/bin/glances -w --bind 127.0.0.1 --port 61208 --disable-autodiscover
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=default.target
+```
+
+```sh
+systemctl --user enable --now glances-web.service
+```
+
+What to expect on this hardware:
+
+- **CPU**: Glances reports the CPU as `Apple` with 8 per-core bars; the four
+  efficiency and four performance cores are not told apart.
+- **Sensors**: there is no CPU or SoC die temperature. Glances exposes
+  `Battery Hotspot`, `Charge Regulator Temp`, `Composite` (NVMe),
+  `NAND Flash Temperature`, `WiFi/BT Module Temp` and `temp`, plus `Battery`
+  as a charge percentage. The panel temperature shows the first temperature
+  sensor left by the sensor filter (`Battery Hotspot` when the filter is
+  empty); set the filter, e.g. `Composite`, to pick another one. These sensors
+  have no warning or critical thresholds, so they never change the status
+  colour.
+- **GPU**: Glances has no support for the Apple GPU, so the GPU section stays
+  empty; leave it off.
+- **Disk I/O**: the internal SSD shows up as `nvme0n1` with eight partitions
+  plus `nvme0n2` and `nvme0n3`; a disk filter of `nvme0n1` keeps one line.
+- **Network**: Wi-Fi is `wld0` on this setup; filter on it to hide VPN
+  interfaces such as `tailscale0`.
+- **Memory**: the 8 GB model easily passes 90 % RAM use (94 % in testing),
+  which Glances flags as critical, so the status turns red; that is Glances'
+  threshold, not a fault in the widget.
 
 ## Security
 

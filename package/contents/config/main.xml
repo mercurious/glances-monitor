@@ -4,6 +4,8 @@
       xsi:schemaLocation="http://www.kde.org/standards/kcfg/1.0 http://www.kde.org/standards/kcfg/1.0/kcfg.xsd">
   <kcfgfile name=""/>
   <group name="General">
+    <!-- 127.0.0.1, not localhost: Glances binds IPv4 only by default, and localhost
+         resolves to ::1 first, where Qt's HTTP client can stay stuck once refused -->
     <entry name="apiUrl" type="String">
       <default>http://127.0.0.1:61208</default>
     </entry>
