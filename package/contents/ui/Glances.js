@@ -8,7 +8,7 @@
 //   v5: lists wrapped as {"data": [...]}; severity inside each answer ("_levels"); no /views;
 //       network and disk I/O counters are already per-second rates; uptime is {"seconds": n}.
 //
-// Tested in tests/ (node --test tests/); the file is also loaded by QML, hence no exports.
+// Tested in tests/ (node --test tests/*.test.mjs); the file is also loaded by QML, hence no exports.
 
 // Probe order when the URL says nothing: newest first.
 var SUPPORTED = [5, 4];

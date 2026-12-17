@@ -129,7 +129,7 @@ The differences between the Glances 4 and 5 REST APIs live in one file,
 v4 shapes. Tests need only Node:
 
 ```sh
-node --test tests/          # detection and v4/v5 normalization, against recorded (anonymised) answers
+node --test tests/*.test.mjs  # detection and v4/v5 normalization, against recorded (anonymised) answers
 ```
 
 To check against real servers, run one of each from throwaway environments

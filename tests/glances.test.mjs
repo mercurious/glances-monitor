@@ -1,5 +1,5 @@
 // Tests for package/contents/ui/Glances.js, the one place that knows the differences between the
-// Glances REST API v4 and v5. Run: node --test tests/
+// Glances REST API v4 and v5. Run: node --test tests/*.test.mjs
 //
 // Glances.js is a QML library (it starts with ".pragma library"), which Node cannot parse, so the
 // directive line is dropped and the rest runs in a vm context.
