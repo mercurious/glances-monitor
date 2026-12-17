@@ -86,6 +86,21 @@ even with the popup sections off. Disk activity skips loop and RAM devices
 and avoids counting NVMe and SD partitions alongside their parent drives.
 Select the physical network interface if VPN traffic would be counted twice.
 
+### Asahi GPU activity
+
+Glances GPU utilization takes priority, including a real 0% reading. When
+Glances reports no utilization on `localhost`, `127.0.0.1` or `[::1]`, the
+widget tries the local Asahi GPU firmware mailbox instead. Use a non-loopback
+URL for remote machines: a localhost tunnel looks like a local server.
+
+**GPU Activity** measures receive interrupts per second (IRQ/s), not percent
+busy. Frequent small jobs can generate more interrupts than one expensive job.
+The five LCD levels correspond to roughly 10, 40, 160, 640 and 2560 IRQ/s.
+Hover for the rate or enable GPU under Sections to see it in the popup.
+The first reading needs two samples. The helper uses Plasma 5 Support's
+executable engine, `/bin/sh` and `awk` to read sysfs, `/proc/uptime` and
+`/proc/interrupts` as your user. No Glances configuration changes are needed.
+
 ### Glances server notes
 
 - Glances 4.5 rejects requests whose `Host` header is not listed in

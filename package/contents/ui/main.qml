@@ -152,7 +152,18 @@ PlasmoidItem {
 
     // Mean over GPUs reporting a load, as quicklook's CPU value is over cores.
     readonly property real gpuLoad: Meters.gpuLoad(gpuList)
-    readonly property string gpuText: gpuLoad >= 0 ? Math.round(gpuLoad) + "%" : "–"
+    Loader {
+        id: asahi
+        active: root.online && root.gpuLoad < 0 && Meters.localServer(root.baseUrl)
+            && (root.cfg.showGpu || root.panelMetrics.includes("gpu"))
+        sourceComponent: AsahiActivity {
+            interval: Math.max(2, root.cfg.interval) * 1000
+        }
+    }
+    readonly property real gpuActivity: asahi.item ? asahi.item.rate : -1
+    readonly property string activityText: i18n("%1 IRQ/s", Math.round(gpuActivity))
+    readonly property string gpuText: gpuLoad >= 0 ? Math.round(gpuLoad) + "%"
+        : gpuActivity >= 0 ? activityText : "–"
 
     readonly property int worst: {
         if (!online) {
@@ -204,7 +215,8 @@ PlasmoidItem {
     readonly property var diskRates: cfg.lcdPanel && panelMetrics.includes("disk") ? Meters.diskRates(diskList) : []
     readonly property var rootFs: (d.fs || []).find(f => f.mnt_point === "/") || ({})
     readonly property var readings: ({
-        cpu: [quick.cpu], gpu: [gpuLoad], mem: [mem.percent], swap: [swap.percent],
+        cpu: [quick.cpu], gpu: [gpuLoad >= 0 || gpuActivity < 0 ? gpuLoad : Meters.irqLevel(gpuActivity)],
+        mem: [mem.percent], swap: [swap.percent],
         fs: [rootFs.percent], disk: diskRates, net: netRates
     })
     function available(key) {
@@ -214,6 +226,7 @@ PlasmoidItem {
     readonly property string meterTooltip: panelMetrics.filter(available).map(key => {
         const values = readings[key];
         switch (key) {
+        case "gpu": return gpuLoad >= 0 ? "GPU: " + gpuText : i18n("GPU Activity: %1", activityText);
         case "disk": return i18n("Disk: read %1/s · write %2/s", rate(values[0]), rate(values[1]));
         case "net": return i18n("Network: down %1/s · up %2/s", rate(values[0]), rate(values[1]));
         case "mem": return i18n("RAM: %1% · %2 / %3", values[0], gib(mem.used), gib(mem.total));
@@ -557,6 +570,11 @@ PlasmoidItem {
         }
 
         // GPU
+        MetricRow {
+            visible: root.cfg.showGpu && root.gpuActivity >= 0
+            label: i18n("GPU Activity")
+            valueText: root.activityText
+        }
         Repeater {
             model: root.cfg.showGpu ? root.gpuList : []
             MetricRow {

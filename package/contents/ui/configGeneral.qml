@@ -12,7 +12,7 @@ KCM.SimpleKCM {
     property string cfg_hiddenMeters
     readonly property var order: cfg_meterOrder.split(",").filter(Boolean)
     readonly property var names: ({
-        cpu: i18n("CPU"), gpu: i18n("GPU (if available)"), mem: i18n("RAM"),
+        cpu: i18n("CPU"), gpu: i18n("GPU load or activity"), mem: i18n("RAM"),
         swap: i18n("Swap"), fs: i18n("Disk space (/)"),
         disk: i18n("Disk read / write"), net: i18n("Network down / up")
     })
@@ -36,7 +36,7 @@ KCM.SimpleKCM {
 
     readonly property var metricChoices: [
         { key: "cpu", text: i18n("CPU %") },
-        { key: "gpu", text: i18n("GPU %") },
+        { key: "gpu", text: i18n("GPU load or activity") },
         { key: "mem", text: i18n("RAM used") },
         { key: "load", text: i18n("Load (1 min)") },
         { key: "temp", text: i18n("Temperature") },
