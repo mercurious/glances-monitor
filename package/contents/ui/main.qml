@@ -84,6 +84,12 @@ PlasmoidItem {
         return s === "CRITICAL" ? 2 : s === "WARNING" ? 1 : 0;
     }
 
+    // Worst of the two values a GPU row shows, as severity (see above).
+    function gpuSeverity(g) {
+        const v = views("gpu")[g.gpu_id] || {};
+        return Math.max(severity(deco(v.proc)), severity(deco(v.temperature)));
+    }
+
     function ampHealthy(a) {
         if (cfg.ampOkPattern !== "") {
             try {
@@ -144,8 +150,10 @@ PlasmoidItem {
         return t ? Math.round(t.value) + "°" : "–";
     }
 
+    // Mean over GPUs reporting a load, as quicklook's CPU value is over cores.
     readonly property real gpuLoad: Meters.gpuLoad(gpuList)
     readonly property string gpuText: gpuLoad >= 0 ? Math.round(gpuLoad) + "%" : "–"
+
     readonly property int worst: {
         if (!online) {
             return 2;
@@ -155,6 +163,9 @@ PlasmoidItem {
         const sv = views("sensors");
         for (const s of sensorList) {
             w = Math.max(w, severity(deco(sv[s.label] && sv[s.label].value)));
+        }
+        for (const g of gpuList) {
+            w = Math.max(w, gpuSeverity(g));
         }
         if (cfg.showAmps && ampList.some(a => !ampHealthy(a))) {
             w = Math.max(w, 1);
@@ -550,9 +561,10 @@ PlasmoidItem {
             model: root.cfg.showGpu ? root.gpuList : []
             MetricRow {
                 required property var modelData
-                label: modelData.name
+                label: root.gpuList.length > 1 ? modelData.name : "GPU"
                 percent: modelData.proc !== null ? modelData.proc : -1
                 valueText: (modelData.proc !== null ? Math.round(modelData.proc) + "%" : "–") + (modelData.temperature !== null ? " " + modelData.temperature + "°C" : "")
+                decoration: ["DEFAULT", "WARNING", "CRITICAL"][root.gpuSeverity(modelData)]
             }
         }
 
