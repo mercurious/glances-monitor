@@ -4,12 +4,26 @@ import org.kde.plasma.plasmoid
 import org.kde.plasma.core as PlasmaCore
 import org.kde.plasma.components as PlasmaComponents3
 import org.kde.kirigami as Kirigami
+import "Glances.js" as Glances
+import "Meters.js" as Meters
 
 PlasmoidItem {
     id: root
 
     readonly property var cfg: Plasmoid.configuration
-    readonly property string api: cfg.apiUrl.replace(/\/+$/, "")
+    // The URL may or may not end in /api/N; the server decides which API version is used.
+    readonly property string baseUrl: Glances.baseUrl(cfg.apiUrl)
+    readonly property int urlHint: Glances.versionHint(cfg.apiUrl)
+    property int apiVersion: 0          // 0 = not detected yet (or lost: detect again next round)
+    property bool detecting: false
+    onBaseUrlChanged: {
+        round++;
+        pending = 0;
+        apiVersion = 0;
+        hostname = "";
+        online = false;
+        d = {};
+    }
 
     property bool online: false
     property string lastError: ""
@@ -130,6 +144,8 @@ PlasmoidItem {
         return t ? Math.round(t.value) + "°" : "–";
     }
 
+    readonly property real gpuLoad: Meters.gpuLoad(gpuList)
+    readonly property string gpuText: gpuLoad >= 0 ? Math.round(gpuLoad) + "%" : "–"
     readonly property int worst: {
         if (!online) {
             return 2;
@@ -154,35 +170,57 @@ PlasmoidItem {
         switch (metric) {
         case "cpu":
             return Math.round(quick.cpu || 0) + "%";
+        case "gpu":
+            return gpuText;
         case "mem":
             return gib(mem.used || 0);
         case "load":
             return (load.min1 || 0).toFixed(2);
         case "temp":
             return tempText;
-        case "net": {
-            let rx = 0, tx = 0;
-            for (const n of netList) {
-                rx += n.bytes_recv_rate_per_sec || 0;
-                tx += n.bytes_sent_rate_per_sec || 0;
-            }
-            return "↓" + rate(rx) + " ↑" + rate(tx);
-        }
+        case "net":
+            return "↓" + rate(netRates[0]) + " ↑" + rate(netRates[1]);
         }
         return "";
     }
 
-    readonly property var panelMetrics: cfg.panelMetrics.split(",").filter(m => m !== "")
+    readonly property var panelMetrics: {
+        if (!cfg.lcdPanel) return cfg.panelMetrics.split(",").filter(Boolean);
+        const hidden = cfg.hiddenMeters.split(",");
+        return cfg.meterOrder.split(",").filter(m => !hidden.includes(m));
+    }
+    readonly property var netRates: Meters.totals(netList, "bytes_recv_rate_per_sec", "bytes_sent_rate_per_sec")
+    readonly property var diskRates: cfg.lcdPanel && panelMetrics.includes("disk") ? Meters.diskRates(diskList) : []
+    readonly property var rootFs: (d.fs || []).find(f => f.mnt_point === "/") || ({})
+    readonly property var readings: ({
+        cpu: [quick.cpu], gpu: [gpuLoad], mem: [mem.percent], swap: [swap.percent],
+        fs: [rootFs.percent], disk: diskRates, net: netRates
+    })
+    function available(key) {
+        const values = readings[key];
+        return values && values.length > 0 && values.every(v => Number.isFinite(v) && v >= 0);
+    }
+    readonly property string meterTooltip: panelMetrics.filter(available).map(key => {
+        const values = readings[key];
+        switch (key) {
+        case "disk": return i18n("Disk: read %1/s · write %2/s", rate(values[0]), rate(values[1]));
+        case "net": return i18n("Network: down %1/s · up %2/s", rate(values[0]), rate(values[1]));
+        case "mem": return i18n("RAM: %1% · %2 / %3", values[0], gib(mem.used), gib(mem.total));
+        case "swap": return i18n("Swap: %1% · %2 / %3", values[0], gib(swap.used), gib(swap.total));
+        case "fs": return i18n("Disk (/): %1% · %2 / %3", values[0], gib(rootFs.used), gib(rootFs.size));
+        default: return key.toUpperCase() + ": " + values[0].toFixed(1) + "%";
+        }
+    }).join("\n")
 
     Plasmoid.icon: "network-server"
     toolTipMainText: title
-    toolTipSubText: online
-        ? "CPU " + Math.round(quick.cpu || 0) + "% · RAM " + gib(mem.used || 0) + "/" + gib(mem.total || 0) + (tempText !== "–" ? " · " + tempText : "")
+    toolTipSubText: online && cfg.lcdPanel && meterTooltip ? meterTooltip : online
+        ? "CPU " + Math.round(quick.cpu || 0) + "%" + (gpuText !== "–" ? " · GPU " + gpuText : "") + " · RAM " + gib(mem.used || 0) + "/" + gib(mem.total || 0) + (tempText !== "–" ? " · " + tempText : "")
         : i18n("Unreachable: %1", lastError)
 
     // ---------- polling ----------
 
-    function get(path, myRound) {
+    function get(path, myRound, version) {
         const xhr = new XMLHttpRequest();
         xhr.onreadystatechange = function () {
             if (xhr.readyState !== XMLHttpRequest.DONE || myRound !== root.round) {
@@ -190,7 +228,10 @@ PlasmoidItem {
             }
             if (xhr.status === 200) {
                 try {
-                    root.roundData[path] = JSON.parse(xhr.responseText);
+                    const answers = Glances.normalize(version, path, JSON.parse(xhr.responseText));
+                    for (const key of Object.keys(answers)) {
+                        root.roundData[key] = answers[key];
+                    }
                 } catch (e) {
                     root.roundOk = false;
                     root.lastError = path + ": " + e;
@@ -198,13 +239,16 @@ PlasmoidItem {
             } else {
                 root.roundOk = false;
                 root.lastError = path + ": " + (xhr.status === 0 ? i18n("no connection") : "HTTP " + xhr.status);
+                if (xhr.status === 404 && path === "quicklook") {
+                    root.apiVersion = 0;    // the server may have been upgraded: detect again
+                }
             }
             root.pending -= 1;
             if (root.pending === 0) {
                 root.finishRound();
             }
         };
-        xhr.open("GET", api + "/" + path);
+        xhr.open("GET", Glances.apiRoot(baseUrl, version) + "/" + path);
         xhr.send();
     }
 
@@ -226,33 +270,30 @@ PlasmoidItem {
     }
 
     function endpoints() {
-        const e = ["quicklook", "quicklook/views", "mem", "uptime"];
+        const e = [{name: "quicklook", views: true}, {name: "mem", views: false}, {name: "uptime", views: false}];
         if (hostname === "") {
-            e.push("system");
+            e.push({name: "system", views: false});
         }
         if (plugins.length === 0) {
-            e.push("pluginslist");
+            e.push({name: "pluginslist", views: false});
         }
         const want = [
-            [cfg.showSwap, "memswap", false],
+            [cfg.showSwap || panelMetrics.includes("swap"), "memswap", false],
             [cfg.showLoad || panelMetrics.indexOf("load") !== -1, "load", true],
-            [cfg.showFs, "fs", true],
-            [cfg.showDiskio, "diskio", false],
+            [cfg.showFs || panelMetrics.includes("fs"), "fs", cfg.showFs],
+            [cfg.showDiskio || panelMetrics.includes("disk"), "diskio", false],
             [cfg.showNet || panelMetrics.indexOf("net") !== -1, "network", false],
             [cfg.showSensors || panelMetrics.indexOf("temp") !== -1, "sensors", true],
-            [cfg.showGpu, "gpu", false],
+            [cfg.showGpu || panelMetrics.includes("gpu"), "gpu", cfg.showGpu],
             [cfg.showContainers, "containers", false],
             [cfg.showAmps, "amps", false]
         ];
         for (const [on, plugin, withViews] of want) {
             if (on && has(plugin)) {
-                e.push(plugin);
-                if (withViews) {
-                    e.push(plugin + "/views");
-                }
+                e.push({name: plugin, views: withViews});
             }
         }
-        return e;
+        return Glances.paths(apiVersion, e);
     }
 
     function refresh() {
@@ -263,14 +304,40 @@ PlasmoidItem {
                 lastError = i18n("timeout");
             }
         }
+        if (apiVersion === 0) {
+            detectVersion();
+            return;
+        }
         const list = endpoints();
         round += 1;
         pending = list.length;
         roundOk = true;
         roundData = {};
         for (const p of list) {
-            get(p, round);
+            get(p, round, apiVersion);
         }
+    }
+
+    function detectVersion() {
+        if (detecting) {
+            return;
+        }
+        detecting = true;
+        const forUrl = baseUrl;
+        Glances.detect(forUrl, urlHint, Glances.fetchJson, function (version) {
+            detecting = false;
+            if (forUrl !== baseUrl) {
+                return;             // the URL was edited meanwhile
+            }
+            if (version === 0) {
+                online = false;
+                lastError = i18n("no Glances API v4 or v5 at this address");
+                return;
+            }
+            apiVersion = version;
+            plugins = [];
+            refresh();
+        });
     }
 
     Timer {
@@ -301,10 +368,11 @@ PlasmoidItem {
             flow: compact.vertical ? GridLayout.TopToBottom : GridLayout.LeftToRight
             rows: compact.vertical ? -1 : 1
             columns: compact.vertical ? 1 : -1
-            rowSpacing: 0
-            columnSpacing: Kirigami.Units.smallSpacing
+            rowSpacing: root.cfg.lcdPanel ? Kirigami.Units.smallSpacing : 0
+            columnSpacing: Kirigami.Units.smallSpacing * (root.cfg.lcdPanel ? 2 : 1)
 
             Kirigami.Icon {
+                visible: !root.online || !root.cfg.lcdPanel || !root.meterTooltip
                 source: "network-server"
                 color: root.stateColor
                 isMask: root.worst > 0
@@ -320,7 +388,18 @@ PlasmoidItem {
                 Layout.alignment: Qt.AlignCenter
             }
             Repeater {
-                model: root.online ? root.panelMetrics : []
+                model: root.online && root.cfg.lcdPanel ? root.panelMetrics : []
+                PanelMeter {
+                    required property string modelData
+                    metric: modelData
+                    readings: root.readings[metric] || []
+                    vertical: compact.vertical
+                    visible: root.available(metric)
+                    Layout.alignment: Qt.AlignCenter
+                }
+            }
+            Repeater {
+                model: root.online && !root.cfg.lcdPanel ? root.panelMetrics : []
                 PlasmaComponents3.Label {
                     required property string modelData
                     text: root.panelText(modelData)

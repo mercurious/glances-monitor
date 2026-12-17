@@ -12,9 +12,9 @@ machines.
 
 ## Features
 
-- **Panel view**: an icon plus the metrics you pick (CPU %, RAM used, load,
-  temperature, network rate). On vertical panels the values stack.
-- **Status colour**: the icon and text take the *worst* alert level Glances
+- **Panel view**: monochrome LCD meters by default. Hover for readings and
+  click for the full popup. On vertical panels the meters stack.
+- **Text mode**: the icon and text take the *worst* alert level Glances
   reports for the shown values (`WARNING` → neutral, `CRITICAL` → negative),
   turn neutral when an AMP is unhealthy, and negative with "offline" when the
   server stops answering.
@@ -32,7 +32,7 @@ machines.
 ## Requirements
 
 - KDE Plasma 6.0 or newer.
-- A Glances 4.x server running in web server mode with REST API v4,
+- A Glances server running in web server mode with REST API v4 or v5,
   e.g. `glances -w` (needs the `fastapi` and `uvicorn` Python packages).
   The web UI itself is optional: `glances -w --disable-webui` serves only the API.
 
@@ -62,12 +62,29 @@ on a panel, restart the shell: `plasmashell --replace & disown`.
 | General | Name | empty = the hostname the server reports |
 | General | Dashboard link | optional; shown as a button in the popup |
 | General | Refresh | 2–60 s (default 5) |
-| General | Panel metrics | CPU %, RAM used, load, temperature, network rate |
+| General | LCD meters | Toggle each meter and use the arrows to change its position |
+| General | Text mode | Turn off LCD meters for CPU %, GPU %, RAM used, load, temperature, network rate |
 | Sections | Show … | per section, plus per-core CPU bars |
 | Sections | Filters | globs, e.g. `/, /srv*` or `enp*, wlan0`; empty shows all |
 | AMPs | Show | one checkbox per AMP defined on the server |
 | AMPs | Healthy if result matches | regex, e.g. `^(active|ok) `; empty uses the AMP's own process-count limits |
 | AMPs | Hide the matched part | drops the matched text from the displayed line |
+
+### Panel meters
+
+In Plasma's panel edit mode, choose **Add Widgets → Glances Monitor**.
+The desktop widget and panel widget have independent settings. Under
+**Configure → General**, choose CPU, GPU, RAM, swap, space used on `/`,
+disk activity and network activity. Missing readings (including unsupported
+GPU utilization) are hidden. Percentage bars fill from the bottom.
+
+Disk and network each have two logarithmic bars: read then write, download
+then upload. On a horizontal panel, 1 KiB/s lights one segment, 10 KiB/s
+two, and 10 MiB/s all five. Any nonzero rate lights at least one segment.
+The disk and network filters under **Sections** also apply to these totals,
+even with the popup sections off. Disk activity skips loop and RAM devices
+and avoids counting NVMe and SD partitions alongside their parent drives.
+Select the physical network interface if VPN traffic would be counted twice.
 
 ### Glances server notes
 
