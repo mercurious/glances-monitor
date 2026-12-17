@@ -54,7 +54,8 @@ or build a `.plasmoid` file and install it via *Add Widgets… → Get New Widge
 ```
 
 Plasma loads widget code at startup. After upgrading a widget that is already
-on a panel, restart the shell: `plasmashell --replace & disown`.
+on a panel, restart the shell through systemd so it is not tied to your
+terminal: `systemctl --user restart plasma-plasmashell.service`.
 
 ## Configuration
 
