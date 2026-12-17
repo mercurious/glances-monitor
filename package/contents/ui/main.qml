@@ -16,9 +16,16 @@ PlasmoidItem {
     readonly property int urlHint: Glances.versionHint(cfg.apiUrl)
     property int apiVersion: 0          // 0 = not detected yet (or lost: detect again next round)
     property bool detecting: false
+    // Each probe gets a number; a reply from an abandoned probe is ignored. A probe can stay
+    // unanswered for good (a request lost while Plasma starts, a URL Qt refuses to fetch), so it is
+    // abandoned after a few rounds instead of blocking detection until plasmashell restarts.
+    property int detectRun: 0
+    property int detectWaits: 0
     onBaseUrlChanged: {
         round++;
         pending = 0;
+        detectRun++;
+        detecting = false;
         apiVersion = 0;
         hostname = "";
         online = false;
@@ -343,16 +350,23 @@ PlasmoidItem {
     }
 
     function detectVersion() {
-        if (detecting) {
+        if (detecting && ++detectWaits < 3) {
+            return;
+        }
+        if (!/^https?:\/\/[^\/]/i.test(baseUrl)) {
+            detecting = false;
+            online = false;
+            lastError = i18n("the API URL must start with http:// or https://");
             return;
         }
         detecting = true;
-        const forUrl = baseUrl;
-        Glances.detect(forUrl, urlHint, Glances.fetchJson, function (version) {
-            detecting = false;
-            if (forUrl !== baseUrl) {
-                return;             // the URL was edited meanwhile
+        detectWaits = 0;
+        const run = ++detectRun;
+        Glances.detect(baseUrl, urlHint, Glances.fetchJson, function (version) {
+            if (run !== detectRun) {
+                return;             // abandoned, or the URL was edited meanwhile
             }
+            detecting = false;
             if (version === 0) {
                 online = false;
                 lastError = i18n("no Glances API v4 or v5 at this address");
