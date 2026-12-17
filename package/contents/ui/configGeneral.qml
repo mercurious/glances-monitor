@@ -6,6 +6,28 @@ import org.kde.kcmutils as KCM
 import "Glances.js" as Glances
 
 KCM.SimpleKCM {
+    id: page
+    property alias cfg_lcdPanel: lcd.checked
+    property string cfg_meterOrder
+    property string cfg_hiddenMeters
+    readonly property var order: cfg_meterOrder.split(",").filter(Boolean)
+    readonly property var names: ({
+        cpu: i18n("CPU"), gpu: i18n("GPU load or activity"), mem: i18n("RAM"),
+        swap: i18n("Swap"), fs: i18n("Disk space (/)"),
+        disk: i18n("Disk read / write"), net: i18n("Network down / up")
+    })
+
+    function moveMeter(from, to) {
+        const keys = order.slice();
+        keys.splice(to, 0, keys.splice(from, 1)[0]);
+        cfg_meterOrder = keys.join(",");
+    }
+
+    function showMeter(key, show) {
+        const hidden = cfg_hiddenMeters.split(",").filter(k => k && k !== key);
+        if (!show) hidden.push(key);
+        cfg_hiddenMeters = hidden.join(",");
+    }
     property alias cfg_apiUrl: apiUrl.text
     property alias cfg_dashboardUrl: dashboardUrl.text
     property alias cfg_label: label.text
@@ -14,6 +36,7 @@ KCM.SimpleKCM {
 
     readonly property var metricChoices: [
         { key: "cpu", text: i18n("CPU %") },
+        { key: "gpu", text: i18n("GPU load or activity") },
         { key: "mem", text: i18n("RAM used") },
         { key: "load", text: i18n("Load (1 min)") },
         { key: "temp", text: i18n("Temperature") },
@@ -92,15 +115,59 @@ KCM.SimpleKCM {
             Kirigami.FormData.isSection: true
             Kirigami.FormData.label: i18n("Panel")
         }
-        Repeater {
-            model: metricChoices
-            QQC2.CheckBox {
-                required property var modelData
-                required property int index
-                Kirigami.FormData.label: index === 0 ? i18n("Show:") : ""
-                text: modelData.text
-                checked: hasMetric(modelData.key)
-                onToggled: setMetric(modelData.key, checked)
+        QQC2.CheckBox {
+            id: lcd
+            text: i18n("Use LCD meters instead of text")
+        }
+        ColumnLayout {
+            visible: lcd.checked
+            spacing: 0
+            Repeater {
+                model: page.order.length
+                RowLayout {
+                    id: entry
+                    required property int index
+                    readonly property string key: page.order[index]
+                    Kirigami.Icon {
+                        Layout.preferredWidth: Kirigami.Units.iconSizes.small
+                        Layout.preferredHeight: Kirigami.Units.iconSizes.small
+                        source: Qt.resolvedUrl("icons/" + entry.key + ".svg")
+                        isMask: true
+                    }
+                    QQC2.CheckBox {
+                        Layout.fillWidth: true
+                        text: page.names[entry.key]
+                        checked: !page.cfg_hiddenMeters.split(",").includes(entry.key)
+                        onToggled: page.showMeter(entry.key, checked)
+                    }
+                    QQC2.ToolButton {
+                        icon.name: "go-up"
+                        text: i18n("Move %1 up", page.names[entry.key])
+                        display: QQC2.AbstractButton.IconOnly
+                        enabled: entry.index > 0
+                        onClicked: page.moveMeter(entry.index, entry.index - 1)
+                    }
+                    QQC2.ToolButton {
+                        icon.name: "go-down"
+                        text: i18n("Move %1 down", page.names[entry.key])
+                        display: QQC2.AbstractButton.IconOnly
+                        enabled: entry.index < page.order.length - 1
+                        onClicked: page.moveMeter(entry.index, entry.index + 1)
+                    }
+                }
+            }
+        }
+        ColumnLayout {
+            visible: !lcd.checked
+            Kirigami.FormData.label: i18n("Show:")
+            Repeater {
+                model: page.metricChoices
+                QQC2.CheckBox {
+                    required property var modelData
+                    text: modelData.text
+                    checked: page.hasMetric(modelData.key)
+                    onToggled: page.setMetric(modelData.key, checked)
+                }
             }
         }
     }

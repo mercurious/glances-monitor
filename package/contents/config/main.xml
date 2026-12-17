@@ -18,7 +18,10 @@
       <min>2</min>
       <max>60</max>
     </entry>
-    <!-- Comma-separated, in order: cpu, mem, load, temp, net -->
+    <entry name="lcdPanel" type="Bool"><default>true</default></entry>
+    <entry name="meterOrder" type="String"><default>cpu,gpu,mem,swap,fs,disk,net</default></entry>
+    <entry name="hiddenMeters" type="String"><default></default></entry>
+    <!-- Comma-separated, in order: cpu, gpu, mem, load, temp, net -->
     <entry name="panelMetrics" type="String">
       <default>cpu,mem</default>
     </entry>
