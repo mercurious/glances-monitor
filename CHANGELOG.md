@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.3.1
+
+- The widget cancels stalled requests and retries API detection automatically
+  when Glances is unavailable at login or stops responding.
+
 ## 1.1.0
 
 - Works with Glances 5 as well as Glances 4. The widget detects which REST API

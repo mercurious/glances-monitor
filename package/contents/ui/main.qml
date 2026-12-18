@@ -16,16 +16,10 @@ PlasmoidItem {
     readonly property int urlHint: Glances.versionHint(cfg.apiUrl)
     property int apiVersion: 0          // 0 = not detected yet (or lost: detect again next round)
     property bool detecting: false
-    // Each probe gets a number; a reply from an abandoned probe is ignored. A probe can stay
-    // unanswered for good (a request lost while Plasma starts, a URL Qt refuses to fetch), so it is
-    // abandoned after a few rounds instead of blocking detection until plasmashell restarts.
-    property int detectRun: 0
-    property int detectWaits: 0
+    // Keep ownership per widget: one version probe OR a batch of metric requests.
+    readonly property var requests: new Map()
     onBaseUrlChanged: {
-        round++;
-        pending = 0;
-        detectRun++;
-        detecting = false;
+        cancelRequests();
         apiVersion = 0;
         hostname = "";
         online = false;
@@ -38,9 +32,8 @@ PlasmoidItem {
     property var plugins: []            // from /pluginslist; empty = unknown, assume all
     property var d: ({})                // latest data per endpoint, e.g. d["quicklook"]
 
-    // One polling round = several requests; replies from an older round are ignored.
-    property int round: 0
-    property int pending: 0
+    Component.onDestruction: cancelRequests()
+
     property bool roundOk: true
     property var roundData: ({})
 
@@ -251,15 +244,32 @@ PlasmoidItem {
 
     // ---------- polling ----------
 
-    function get(path, myRound, version) {
+    function cancelRequests() {
+        detecting = false;
+        for (const xhr of requests.keys()) {
+            // abort() can synchronously signal DONE. Invalidate the callback first.
+            requests.delete(xhr);
+            xhr.abort();
+        }
+    }
+
+    function request(url, done) {
         const xhr = new XMLHttpRequest();
+        requests.set(xhr, done);
         xhr.onreadystatechange = function () {
-            if (xhr.readyState !== XMLHttpRequest.DONE || myRound !== root.round) {
-                return;
+            if (xhr.readyState === XMLHttpRequest.DONE && root.requests.delete(xhr)) {
+                done(xhr.status, xhr.responseText);
             }
-            if (xhr.status === 200) {
+        };
+        xhr.open("GET", url);
+        xhr.send();
+    }
+
+    function get(path, version) {
+        request(Glances.apiRoot(baseUrl, version) + "/" + path, function (status, text) {
+            if (status === 200) {
                 try {
-                    const answers = Glances.normalize(version, path, JSON.parse(xhr.responseText));
+                    const answers = Glances.normalize(version, path, JSON.parse(text));
                     for (const key of Object.keys(answers)) {
                         root.roundData[key] = answers[key];
                     }
@@ -269,18 +279,15 @@ PlasmoidItem {
                 }
             } else {
                 root.roundOk = false;
-                root.lastError = path + ": " + (xhr.status === 0 ? i18n("no connection") : "HTTP " + xhr.status);
-                if (xhr.status === 404 && path === "quicklook") {
-                    root.apiVersion = 0;    // the server may have been upgraded: detect again
+                root.lastError = path + ": " + (status === 0 ? i18n("no connection") : "HTTP " + status);
+                if (status === 0 || (status === 404 && path === "quicklook")) {
+                    root.apiVersion = 0;
                 }
             }
-            root.pending -= 1;
-            if (root.pending === 0) {
+            if (root.requests.size === 0) {
                 root.finishRound();
             }
-        };
-        xhr.open("GET", Glances.apiRoot(baseUrl, version) + "/" + path);
-        xhr.send();
+        });
     }
 
     function finishRound() {
@@ -328,11 +335,18 @@ PlasmoidItem {
     }
 
     function refresh() {
-        // Previous round still waiting (host down, TCP timeout): count as offline.
-        if (pending > 0) {
+        if (requests.size > 0) {
+            // Release Qt's connection slots before retrying. A stalled v5 probe
+            // must advance to v4, not restart the same probe forever.
+            const probe = detecting ? requests.values().next().value : null;
+            cancelRequests();
             online = false;
-            if (lastError === "") {
-                lastError = i18n("timeout");
+            lastError = i18n("timeout");
+            apiVersion = 0;
+            if (probe) {
+                detecting = true;
+                probe(0);
+                return;
             }
         }
         if (apiVersion === 0) {
@@ -340,19 +354,14 @@ PlasmoidItem {
             return;
         }
         const list = endpoints();
-        round += 1;
-        pending = list.length;
         roundOk = true;
         roundData = {};
         for (const p of list) {
-            get(p, round, apiVersion);
+            get(p, apiVersion);
         }
     }
 
     function detectVersion() {
-        if (detecting && ++detectWaits < 3) {
-            return;
-        }
         if (!/^https?:\/\/[^\/]/i.test(baseUrl)) {
             detecting = false;
             online = false;
@@ -360,12 +369,7 @@ PlasmoidItem {
             return;
         }
         detecting = true;
-        detectWaits = 0;
-        const run = ++detectRun;
-        Glances.detect(baseUrl, urlHint, Glances.fetchJson, function (version) {
-            if (run !== detectRun) {
-                return;             // abandoned, or the URL was edited meanwhile
-            }
+        Glances.detect(baseUrl, urlHint, root.request, function (version) {
             detecting = false;
             if (version === 0) {
                 online = false;
