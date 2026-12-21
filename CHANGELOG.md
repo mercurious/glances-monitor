@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.4.0
+
+- On Asahi kernels whose GPU driver publishes `gpu_stats`, the local GPU shows
+  as a percentage (the share of the time it was powered on) with its die
+  temperature, clock and power, in place of the interrupt rate. Other kernels
+  keep **GPU Activity**.
+
 ## 1.3.1
 
 - The widget cancels stalled requests and retries API detection automatically

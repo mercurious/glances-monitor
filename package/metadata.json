@@ -12,7 +12,7 @@
     "Id": "codes.ender.glances",
     "License": "GPL-2.0-or-later",
     "Name": "Glances Monitor",
-    "Version": "1.3.1",
+    "Version": "1.4.0",
     "Website": "https://github.com/Kaylebor/glances-monitor",
     "BugReportUrl": "https://github.com/Kaylebor/glances-monitor/issues"
   },

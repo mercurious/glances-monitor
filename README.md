@@ -96,13 +96,25 @@ Glances reports no utilization on `localhost`, `127.0.0.1` or `[::1]`, the
 widget tries the local Asahi GPU firmware mailbox instead. Use a non-loopback
 URL for remote machines: a localhost tunnel looks like a local server.
 
+On a kernel whose `asahi` driver publishes the GPU firmware's statistics
+(`/sys/bus/platform/drivers/asahi/*.gpu/gpu_stats`; no released kernel has it
+yet), the widget shows real numbers instead: **GPU** is the share of the last
+refresh interval the GPU was powered on, with its die temperature, and **GPU
+clock** its mean clock while on and the firmware's filtered power in watts. The
+LCD meter and the text mode show the percentage; hover for the rest. The power
+figure is filtered over about a second.
+
+Without that file:
+
 **GPU Activity** measures receive interrupts per second (IRQ/s), not percent
 busy. Frequent small jobs can generate more interrupts than one expensive job.
 The five LCD levels correspond to roughly 10, 40, 160, 640 and 2560 IRQ/s.
 Hover for the rate or enable GPU under Sections to see it in the popup.
 The first reading needs two samples. The helper uses Plasma 5 Support's
 executable engine, `/bin/sh` and `awk` to read sysfs, `/proc/uptime` and
-`/proc/interrupts` as your user. No Glances configuration changes are needed.
+`/proc/interrupts` as your user, and with `gpu_stats` `cat` and `od` for the
+file and the device tree's clock table. No Glances configuration changes are
+needed.
 
 ### Glances server notes
 

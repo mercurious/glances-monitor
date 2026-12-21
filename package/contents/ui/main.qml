@@ -162,7 +162,14 @@ PlasmoidItem {
     }
     readonly property real gpuActivity: asahi.item ? asahi.item.rate : -1
     readonly property string activityText: i18n("%1 IRQ/s", Math.round(gpuActivity))
-    readonly property string gpuText: gpuLoad >= 0 ? Math.round(gpuLoad) + "%"
+    // The local Asahi GPU by its firmware's statistics, where the kernel publishes them.
+    readonly property var asahiStats: asahi.item ? asahi.item.stats : null
+    // Glances' load, else the share of the time the local Asahi GPU was powered on.
+    readonly property real gpuPercent: gpuLoad >= 0 ? gpuLoad : asahiStats ? asahiStats.load : -1
+    readonly property string asahiClockText: !asahiStats ? ""
+        : (asahiStats.mhz >= 0 ? i18n("%1 MHz", Math.round(asahiStats.mhz)) : i18n("off"))
+            + " · " + i18n("%1 W", asahiStats.watts.toFixed(1))
+    readonly property string gpuText: gpuPercent >= 0 ? Math.round(gpuPercent) + "%"
         : gpuActivity >= 0 ? activityText : "–"
 
     readonly property int worst: {
@@ -215,7 +222,7 @@ PlasmoidItem {
     readonly property var diskRates: cfg.lcdPanel && panelMetrics.includes("disk") ? Meters.diskRates(diskList) : []
     readonly property var rootFs: (d.fs || []).find(f => f.mnt_point === "/") || ({})
     readonly property var readings: ({
-        cpu: [quick.cpu], gpu: [gpuLoad >= 0 || gpuActivity < 0 ? gpuLoad : Meters.irqLevel(gpuActivity)],
+        cpu: [quick.cpu], gpu: [gpuPercent >= 0 || gpuActivity < 0 ? gpuPercent : Meters.irqLevel(gpuActivity)],
         mem: [mem.percent], swap: [swap.percent],
         fs: [rootFs.percent], disk: diskRates, net: netRates
     })
@@ -226,7 +233,9 @@ PlasmoidItem {
     readonly property string meterTooltip: panelMetrics.filter(available).map(key => {
         const values = readings[key];
         switch (key) {
-        case "gpu": return gpuLoad >= 0 ? "GPU: " + gpuText : i18n("GPU Activity: %1", activityText);
+        case "gpu": return gpuLoad >= 0 ? "GPU: " + gpuText
+            : asahiStats ? "GPU: " + gpuText + " · " + asahiClockText + (asahiStats.temp >= 0 ? " · " + Math.round(asahiStats.temp) + "°C" : "")
+            : i18n("GPU Activity: %1", activityText);
         case "disk": return i18n("Disk: read %1/s · write %2/s", rate(values[0]), rate(values[1]));
         case "net": return i18n("Network: down %1/s · up %2/s", rate(values[0]), rate(values[1]));
         case "mem": return i18n("RAM: %1% · %2 / %3", values[0], gib(mem.used), gib(mem.total));
@@ -592,6 +601,17 @@ PlasmoidItem {
             visible: root.cfg.showGpu && root.gpuActivity >= 0
             label: i18n("GPU Activity")
             valueText: root.activityText
+        }
+        MetricRow {
+            visible: root.cfg.showGpu && !!root.asahiStats
+            label: "GPU"
+            percent: root.asahiStats ? root.asahiStats.load : -1
+            valueText: root.asahiStats ? Math.round(root.asahiStats.load) + "%" + (root.asahiStats.temp >= 0 ? " " + Math.round(root.asahiStats.temp) + "°C" : "") : ""
+        }
+        MetricRow {
+            visible: root.cfg.showGpu && !!root.asahiStats
+            label: i18n("GPU clock")
+            valueText: root.asahiClockText
         }
         Repeater {
             model: root.cfg.showGpu ? root.gpuList : []
