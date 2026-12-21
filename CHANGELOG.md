@@ -4,6 +4,9 @@
 
 - The widget cancels stalled requests and retries API detection automatically
   when Glances is unavailable at login or stops responding.
+- The default API URL is `http://127.0.0.1:61208`. With `localhost`, Plasma
+  could stay on IPv6 (`[::1]`) for the whole session while Glances listened on
+  IPv4 only, leaving the widget offline after login.
 
 ## 1.1.0
 
