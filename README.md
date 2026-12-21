@@ -169,7 +169,9 @@ What to expect on this hardware:
   have no warning or critical thresholds, so they never change the status
   colour.
 - **GPU**: Glances has no support for the Apple GPU, so the GPU section stays
-  empty; leave it off.
+  empty; the widget falls back to its local Asahi readings (see *Asahi GPU
+  activity*). With `gpu_stats` the Air reports its 396-1278 MHz clock states
+  and two firmware temperature sensors.
 - **Disk I/O**: the internal SSD shows up as `nvme0n1` with eight partitions
   plus `nvme0n2` and `nvme0n3`; a disk filter of `nvme0n1` keeps one line.
 - **Network**: Wi-Fi is `wld0` on this setup; filter on it to hide VPN
