@@ -11,14 +11,12 @@ KDE Plasma 6 widget showing a Glances server's status, extended in this fork wit
 - Runs on the M1 Max daily driver and the M1 Air against a local Glances (`glances -w`).
 
 ## Open problems
-1. `main` and `origin/main` have diverged: origin has `aef015c` (127.0.0.1 default + M1 Air docs) and `8bc7f45` (README: Air gpu_stats), pushed from the other laptop; local has `621e75d` (127.0.0.1 default) and `ed46ab7` (1.4.0 gpu_stats). The two "default URL" commits overlap; rebase local onto origin, resolving README/main.xml.
-2. GPU readout depends on an unreleased kernel interface; if upstream Asahi lands gpu_stats under another path/format, the reader must follow.
-3. Widget not coming up after reboot/updates has recurred (fixed via systemd restart path and API-retry logic, 2026-12-17..21); watch for regressions.
+1. GPU readout depends on an unreleased kernel interface; if upstream Asahi lands gpu_stats under another path/format, the reader must follow.
+2. Widget not coming up after reboot/updates has recurred (fixed via systemd restart path and API-retry logic, 2026-12-17..21); watch for regressions.
 
 ## Next steps
-1. Reconcile divergence (open problem 1), push to `origin`.
-2. Tag/release 1.4.0 on the fork only if Dave asks.
-3. Consider offering LCD meters + stall recovery upstream as a PR (Asahi-specific GPU parts may not suit upstream).
+1. Tag/release 1.4.0 on the fork only if Dave asks.
+2. Consider offering LCD meters + stall recovery upstream as a PR (Asahi-specific GPU parts may not suit upstream).
 
 ## Environment
 - Install: `./scripts/install.sh`; package: `./scripts/build.sh` → `dist/codes.ender.glances-<version>.plasmoid`.
